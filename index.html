@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Modern ATM Simulation</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+
+    <style>
+        :root {
+            --atm-blue: #003366;
+            --atm-screen: #0a0f1d;
+            --atm-yellow: #fbbf24;
+            --atm-success: #10b981;
+            --atm-fail: #ef4444;
+            --metal: linear-gradient(145deg, #cbd5e1, #94a3b8);
+        }
+
+        body {
+            margin: 0;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: #1e293b;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .hidden { display: none !important; }
+
+        .atm-machine {
+            width: 100%;
+            max-width: 480px;
+            background: var(--metal);
+            padding: 40px 20px;
+            border-radius: 20px;
+            box-shadow: 0 50px 100px -20px rgba(0,0,0,0.7);
+            border: 6px solid #64748b;
+        }
+
+        .atm-bezel {
+            background: #334155;
+            padding: 40px 15px;
+            border-radius: 10px;
+            position: relative;
+            box-shadow: inset 0 10px 30px rgba(0,0,0,0.8);
+        }
+
+        .atm-screen {
+            background: var(--atm-screen);
+            min-height: 520px;
+            border-radius: 6px;
+            padding: 25px;
+            color: #cbd5e1;
+            position: relative;
+            overflow: hidden;
+            border: 3px solid #000;
+        }
+
+        .atm-header { color: var(--atm-yellow); text-align: center; font-weight: 800; text-transform: uppercase; margin-top: 0; }
+        
+        .atm-input {
+            width: 100%;
+            background: rgba(255, 255, 255, 0.05);
+            border: 2px solid #334155;
+            padding: 15px;
+            color: #fff;
+            font-size: 1rem;
+            text-align: center;
+            margin-bottom: 15px;
+            box-sizing: border-box;
+            border-radius: 8px;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+
+        .atm-input:focus { border-color: var(--atm-yellow); background: rgba(255, 255, 255, 0.08); }
+
+        .atm-btn {
+            background: #1e293b;
+            border: 1px solid #334155;
+            color: var(--atm-yellow);
+            padding: 15px;
+            font-weight: 700;
+            cursor: pointer;
+            width: 100%;
+            margin-bottom: 10px;
+            border-radius: 6px;
+            transition: 0.2s;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .atm-btn:hover { background: #2d3e5a; border-color: var(--atm-yellow); }
+
+        /* Dropdown with Button Design */
+        .dropdown-content {
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            padding: 12px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+        }
+        
+        .dropdown-btn-item {
+            background: linear-gradient(180deg, #2d3e5a 0%, #1e293b 100%);
+            color: #fff;
+            border: 1px solid #475569;
+            padding: 14px;
+            width: 100%;
+            margin-bottom: 10px;
+            border-radius: 6px;
+            cursor: pointer;
+            text-align: center;
+            font-weight: 700;
+            font-size: 0.85rem;
+            box-shadow: 0 4px 0 #0f172a;
+            transition: all 0.1s;
+        }
+        
+        .dropdown-btn-item:hover { border-color: var(--atm-yellow); color: var(--atm-yellow); }
+        .dropdown-btn-item:active { transform: translateY(2px); box-shadow: 0 1px 0 #0f172a; }
+        .dropdown-btn-item:last-child { margin-bottom: 0; }
+
+        .status-overlay {
+            position: absolute; top:0; left:0; right:0; bottom:0;
+            background: rgba(10, 15, 29, 0.98);
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            z-index: 200; text-align: center; padding: 25px;
+        }
+
+        .history-tab {
+            background: rgba(255,255,255,0.03);
+            height: 320px;
+            overflow-y: auto;
+            border-radius: 8px;
+            padding: 10px;
+            border: 1px solid #1e293b;
+        }
+
+        .history-item {
+            display: flex; justify-content: space-between;
+            padding: 12px 8px; border-bottom: 1px solid #1e293b; font-size: 0.8rem;
+        }
+
+        #reader {
+            width: 100%;
+            background: #000;
+            border: 2px solid var(--atm-yellow);
+            border-radius: 12px;
+            overflow: hidden;
+            margin-bottom: 15px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="atm-machine">
+    <div class="atm-bezel">
+        <div class="atm-screen">
+            
+            <div id="statusWindow" class="status-overlay hidden">
+                <div id="statusIcon" style="font-size: 3rem; margin-bottom: 10px;"></div>
+                <h2 id="statusTitle" style="margin: 0;"></h2>
+                <p id="statusMsg" style="font-size: 0.9rem; color: #94a3b8;"></p>
+                <button class="atm-btn" onclick="closeStatus()" style="margin-top: 20px; width: auto; padding: 10px 40px;">OK</button>
+            </div>
+
+            <div id="promptWindow" class="status-overlay hidden">
+                <h3 id="promptTitle" style="color: var(--atm-yellow); margin-bottom: 20px;">ENTER AMOUNT</h3>
+                <input type="number" id="promptInput" class="atm-input" placeholder="0.00">
+                <div style="display: flex; gap: 10px; width: 100%;">
+                    <button class="atm-btn" onclick="submitPrompt()" style="background: var(--atm-yellow); color: black;">CONFIRM</button>
+                    <button class="atm-btn" onclick="closePrompt()">CANCEL</button>
+                </div>
+            </div>
+
+            <div id="scannerView" class="status-overlay hidden">
+                <h3 style="color: var(--atm-yellow); margin-bottom: 15px;">SCAN RECIPIENT QR</h3>
+                <div id="reader"></div>
+                <button class="atm-btn" onclick="stopScanner()" style="width: auto; padding: 10px 40px;">CANCEL</button>
+            </div>
+
+            <div id="authView">
+                <h2 class="atm-header" style="margin-bottom: 30px;">ATM SYSTEM</h2>
+                <input type="text" id="user" class="atm-input" placeholder="Username">
+                <input type="password" id="pin" class="atm-input" maxlength="4" placeholder="Password">
+                <button class="atm-btn" style="background: var(--atm-yellow); color: black;" onclick="login()">LOG IN</button>
+                <button class="atm-btn" style="border-color: #475569; color: #94a3b8;" onclick="register()">REGISTER ACCOUNT</button>
+            </div>
+
+            <div id="dashboardView" class="hidden">
+                <div style="display: flex; justify-content: space-between; font-size: 0.7rem; color: var(--atm-yellow); margin-bottom: 20px;">
+                    <span>USER: <b id="displayName"></b></span>
+                    <span id="currentTime"></span>
+                </div>
+
+                <div style="text-align: center; margin-bottom: 25px; background: rgba(255,255,255,0.02); padding: 20px; border-radius: 12px;">
+                    <p style="margin: 0; font-size: 0.7rem; color: #64748b; letter-spacing: 1px;">CURRENT BALANCE</p>
+                    <h1 id="displayBalance" style="margin: 5px 0; color: white; font-size: 2.4rem;">₱0.00</h1>
+                </div>
+
+                <div class="dropdown">
+                    <button class="atm-btn" onclick="toggleDropdown()">TRANSACTIONS ▾</button>
+                    <div id="txDropdown" class="dropdown-content hidden">
+                        <button class="dropdown-btn-item" onclick="openAmountPrompt('deposit')">DEPOSIT CASH</button>
+                        <button class="dropdown-btn-item" onclick="openAmountPrompt('withdraw')">WITHDRAW CASH</button>
+                        <button class="dropdown-btn-item" onclick="startScanner()">SCAN QR & PAY</button>
+                    </div>
+                </div>
+
+                <button class="atm-btn" onclick="showHistoryTab()">TRANSACTION HISTORY</button>
+                <button class="atm-btn" style="color: var(--atm-fail); border-color: var(--atm-fail);" onclick="logout()">LOG OUT</button>
+            </div>
+
+            <div id="historyView" class="hidden">
+                <h2 class="atm-header">HISTORY</h2>
+                <div class="history-tab" id="historyContent"></div>
+                <button class="atm-btn" style="margin-top: 15px;" onclick="backToDashboard()">BACK TO MENU</button>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<script>
+    let currentUser = null;
+    let html5QrCode = null;
+    let activeAction = null;
+    let targetReceiver = null;
+
+    // --- Status & Prompts ---
+    function showStatus(success, title, message) {
+        document.getElementById("statusWindow").classList.remove("hidden");
+        document.getElementById("statusTitle").innerText = title;
+        document.getElementById("statusMsg").innerText = message;
+        const icon = document.getElementById("statusIcon");
+        icon.innerText = success ? "✓" : "✕";
+        icon.style.color = success ? "var(--atm-success)" : "var(--atm-fail)";
+        document.getElementById("statusTitle").style.color = success ? "var(--atm-success)" : "var(--atm-fail)";
+    }
+
+    function closeStatus() { document.getElementById("statusWindow").classList.add("hidden"); }
+
+    function openAmountPrompt(action, receiver = null) {
+        activeAction = action;
+        targetReceiver = receiver;
+        if(document.getElementById("txDropdown")) document.getElementById("txDropdown").classList.add("hidden");
+        
+        document.getElementById("promptTitle").innerText = receiver ? `PAY TO ${receiver.toUpperCase()}` : `${action.toUpperCase()} AMOUNT`;
+        document.getElementById("promptInput").value = "";
+        document.getElementById("promptWindow").classList.remove("hidden");
+        setTimeout(() => document.getElementById("promptInput").focus(), 100);
+    }
+
+    function closePrompt() { document.getElementById("promptWindow").classList.add("hidden"); }
+
+    function submitPrompt() {
+        const val = parseFloat(document.getElementById("promptInput").value);
+        if (isNaN(val) || val <= 0) {
+            showStatus(false, "INVALID AMOUNT", "Please enter a valid amount.");
+            return;
+        }
+        closePrompt();
+        if (activeAction === 'deposit') handleDeposit(val);
+        else if (activeAction === 'withdraw') handleWithdraw(val);
+        else if (activeAction === 'pay') handleTransfer(targetReceiver, val);
+    }
+
+    // --- Core Operations ---
+    function login() {
+        const u = document.getElementById("user").value.trim();
+        const p = document.getElementById("pin").value;
+        const data = JSON.parse(localStorage.getItem(u));
+        if (data && data.pin === p) {
+            currentUser = u;
+            document.getElementById("authView").classList.add("hidden");
+            document.getElementById("dashboardView").classList.remove("hidden");
+            updateUI();
+        } else {
+            showStatus(false, "ACCESS DENIED", "Invalid username or password.");
+        }
+    }
+
+    function logout() {
+        currentUser = null;
+        document.getElementById("dashboardView").classList.add("hidden");
+        document.getElementById("authView").classList.remove("hidden");
+    }
+
+    function register() {
+        const u = document.getElementById("user").value.trim();
+        const p = document.getElementById("pin").value;
+        if (!u || p.length < 4) return showStatus(false, "ERROR", "Username & 4-digit PIN required.");
+        if (localStorage.getItem(u)) return showStatus(false, "EXISTS", "Username taken.");
+        localStorage.setItem(u, JSON.stringify({ pin: p, balance: 1000, history: [] }));
+        showStatus(true, "SUCCESS", "Account registered! Log in now.");
+    }
+
+    function handleDeposit(amt) {
+        processTx(amt, "Deposit");
+        showStatus(true, "SUCCESS", `₱${amt.toLocaleString()} deposited.`);
+    }
+
+    function handleWithdraw(amt) {
+        let data = JSON.parse(localStorage.getItem(currentUser));
+        if (amt > data.balance) return showStatus(false, "FAILED", "Insufficient balance.");
+        processTx(-amt, "Withdrawal");
+        showStatus(true, "SUCCESS", `Collect your ₱${amt.toLocaleString()}.`);
+    }
+
+    function handleTransfer(receiver, amt) {
+        let senderData = JSON.parse(localStorage.getItem(currentUser));
+        let recData = JSON.parse(localStorage.getItem(receiver));
+
+        if (amt > senderData.balance) return showStatus(false, "FAILED", "Insufficient balance.");
+        
+        // Update Sender
+        processTx(-amt, `Paid to ${receiver}`);
+        
+        // Update Receiver
+        recData.balance += amt;
+        recData.history.push({ amt: amt, desc: `Recv from ${currentUser}`, time: new Date().toLocaleString() });
+        localStorage.setItem(receiver, JSON.stringify(recData));
+        
+        showStatus(true, "SUCCESS", `Transferred ₱${amt.toLocaleString()} to ${receiver}.`);
+    }
+
+    function processTx(amt, desc) {
+        let data = JSON.parse(localStorage.getItem(currentUser));
+        data.balance += amt;
+        data.history.push({ amt, desc, time: new Date().toLocaleString() });
+        localStorage.setItem(currentUser, JSON.stringify(data));
+        updateUI();
+    }
+
+    function updateUI() {
+        const data = JSON.parse(localStorage.getItem(currentUser));
+        document.getElementById("displayBalance").innerText = "₱" + data.balance.toLocaleString('en-PH', {minimumFractionDigits: 2});
+        document.getElementById("displayName").innerText = currentUser;
+        document.getElementById("currentTime").innerText = new Date().toLocaleTimeString();
+    }
+
+    function toggleDropdown() { document.getElementById("txDropdown").classList.toggle("hidden"); }
+
+    function showHistoryTab() {
+        const data = JSON.parse(localStorage.getItem(currentUser));
+        const content = document.getElementById("historyContent");
+        content.innerHTML = data.history.length ? "" : "<p style='text-align:center; opacity:0.5; margin-top:50px;'>No records.</p>";
+        data.history.slice().reverse().forEach(tx => {
+            content.innerHTML += `<div class="history-item">
+                <div><b>${tx.desc}</b><br><small style="color:#64748b">${tx.time}</small></div>
+                <div style="color:${tx.amt < 0 ? '#ef4444' : '#10b981'}">${tx.amt < 0 ? '-' : '+'}₱${Math.abs(tx.amt).toLocaleString()}</div>
+            </div>`;
+        });
+        document.getElementById("dashboardView").classList.add("hidden");
+        document.getElementById("historyView").classList.remove("hidden");
+    }
+
+    function backToDashboard() {
+        document.getElementById("historyView").classList.add("hidden");
+        document.getElementById("dashboardView").classList.remove("hidden");
+    }
+
+    // --- QR Scanner Implementation ---
+    function startScanner() {
+        toggleDropdown();
+        document.getElementById("scannerView").classList.remove("hidden");
+        html5QrCode = new Html5Qrcode("reader");
+        html5QrCode.start(
+            { facingMode: "environment" }, 
+            { fps: 10, qrbox: { width: 250, height: 250 } },
+            (decodedText) => {
+                stopScanner();
+                if(decodedText === currentUser) {
+                    showStatus(false, "ERROR", "You cannot pay yourself.");
+                    return;
+                }
+                if(localStorage.getItem(decodedText)) {
+                    openAmountPrompt('pay', decodedText);
+                } else {
+                    showStatus(false, "ERROR", "Receiver not found.");
+                }
+            },
+            () => {} // silent fail for frame seek
+        ).catch(err => {
+            document.getElementById("scannerView").classList.add("hidden");
+            showStatus(false, "HARDWARE ERROR", "Camera access denied or not found.");
+        });
+    }
+
+    function stopScanner() {
+        if(html5QrCode) {
+            html5QrCode.stop().then(() => {
+                document.getElementById("scannerView").classList.add("hidden");
+            });
+        } else {
+            document.getElementById("scannerView").classList.add("hidden");
+        }
+    }
+</script>
+</body>
+</html>
